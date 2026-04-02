@@ -1,0 +1,25 @@
+# Copy to terraform.tfvars (never commit tfvars with secrets).
+# Set IC_API_KEY in your shell before terraform apply.
+
+region   = "us-south"
+zone     = "us-south-1"
+vpc_name = "vault-test-vpc"
+
+# REQUIRED: exact name of a key already in IBM Cloud (VPC → SSH keys for this region).
+# List: ibmcloud is keys
+# Do NOT use the example name below unless you created a key with that name.
+ssh_key_name  = "REPLACE_WITH_YOUR_IBM_SSH_KEY_NAME"
+# Local private key for ssh (must pair with the public key uploaded as ssh_key_name)
+# ssh_private_key_path = "~/.ssh/openshift-dev.pem"
+instance_name = "odf-qe-vault1-vsi"
+
+# Optional: exact Ubuntu 22.04 minimal image name for this region. Leave unset ("") to auto-select amd64.
+# List: ibmcloud is images --visibility public | grep ubuntu-22-04
+# Use the *amd64* row for normal bx2/x86 VSIs; ignore *s390x* unless you deploy on that architecture.
+# Example (region-specific): ubuntu_image_name = "ibm-ubuntu-22-04-5-minimal-amd64-13"
+
+# Optional
+# vault_version = "1.15.6"
+# vault_domain  = "odf-qe-vault1"
+
+resource_tags = ["env:test", "app:vault"]

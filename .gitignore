@@ -1,0 +1,70 @@
+# =============================================================================
+# Prevent secrets and local state from being committed. Review before `git add`.
+# Safe to commit: *.tf, terraform.tfvars.example, and .terraform.lock.hcl (after init).
+# =============================================================================
+
+# Terraform working dir & local CLI config
+.terraform/
+.terraform.tfstate.lock.info
+.terraformrc
+terraform.rc
+crash.log
+crash.*.log
+
+# State — contains resource IDs and sometimes sensitive values
+*.tfstate
+*.tfstate.*
+*.backup
+*.bak
+
+# Saved plans — can embed sensitive values from config
+*.tfplan
+tfplan
+**/tfplan
+
+# Override files (often used for local secrets)
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Variable files that commonly hold secrets (API keys, passwords).
+# Does NOT match terraform.tfvars.example (name does not end in .tfvars).
+*.tfvars
+*.tfvars.json
+*.auto.tfvars
+*.auto.tfvars.json
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Private keys & crypto material (never commit)
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+id_ecdsa
+id_ecdsa.*
+*_rsa
+*.priv
+
+# Common cloud credential JSON files
+*credentials*.json
+ibm_cloud_credentials.json
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+*.log

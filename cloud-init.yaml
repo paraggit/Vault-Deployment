@@ -1,0 +1,101 @@
+#cloud-config
+# -----------------------------------------------------------------------------
+# Vault VM bootstrap: packages, /etc/hosts, TLS, binary, config, systemd.
+# Terraform injects: vault_version, vault_domain, vault_raft_path,
+#   vault_tls_cert_path, vault_tls_key_path, vault_self_signed_cert_ttl
+# -----------------------------------------------------------------------------
+
+package_update: true
+package_upgrade: false
+
+packages:
+  - curl
+  - unzip
+  - openssl
+
+write_files:
+  # Vault listener: TLS + Raft (single-node test; no HA / auto-unseal).
+  # Owner fixed in runcmd after vault user exists (write_files runs before user creation)
+  - path: /etc/vault.d/vault.hcl
+    owner: root:root
+    permissions: "0600"
+    content: |
+      ui             = true
+      disable_mlock  = true
+
+      api_addr     = "https://${vault_domain}:8200"
+      cluster_addr = "https://${vault_domain}:8201"
+
+      storage "raft" {
+        path    = "${vault_raft_path}"
+        node_id = "vault-node-1"
+      }
+
+      listener "tcp" {
+        address         = "0.0.0.0:8200"
+        cluster_address = "0.0.0.0:8201"
+        tls_cert_file   = "${vault_tls_cert_path}"
+        tls_key_file    = "${vault_tls_key_path}"
+      }
+
+  - path: /etc/systemd/system/vault.service
+    owner: root:root
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=HashiCorp Vault (dev/test)
+      Documentation=https://developer.hashicorp.com/vault/docs
+      After=network-online.target
+      Wants=network-online.target
+      StartLimitIntervalSec=60
+      StartLimitBurst=5
+
+      [Service]
+      User=vault
+      Group=vault
+      ProtectSystem=full
+      ProtectHome=read-only
+      PrivateTmp=yes
+      PrivateDevices=yes
+      SecureBits=keep-caps
+      AmbientCapabilities=CAP_IPC_LOCK
+      CapabilityBoundingSet=CAP_SYSLOG CAP_IPC_LOCK
+      NoNewPrivileges=yes
+      ExecStart=/usr/local/bin/vault server -config=/etc/vault.d/vault.hcl
+      ExecReload=/bin/kill --signal HUP $${MAINPID}
+      KillMode=process
+      Restart=on-failure
+      RestartSec=5
+      LimitNOFILE=524288
+      LimitMEMLOCK=infinity
+      LimitCORE=0
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  # Map vault hostname locally (Vault api_addr uses this name; no external DNS).
+  - grep -q '${vault_domain}' /etc/hosts || echo '127.0.0.1 ${vault_domain}' >> /etc/hosts
+  # Dedicated system user for Vault (must exist before chown on config written above)
+  - id -u vault &>/dev/null || useradd --system --home /etc/vault.d --shell /usr/sbin/nologin vault
+  - mkdir -p "${vault_raft_path}" /etc/vault.d
+  - chown vault:vault "${vault_raft_path}" /etc/vault.d
+  - chmod 0750 /etc/vault.d
+  - chown root:vault /etc/vault.d/vault.hcl && chmod 0640 /etc/vault.d/vault.hcl
+  # Self-signed TLS for listener (testing only)
+  - openssl req -x509 -nodes -newkey rsa:4096 -keyout "${vault_tls_key_path}" -out "${vault_tls_cert_path}" -days ${vault_self_signed_cert_ttl} -subj "/CN=${vault_domain}" -addext "subjectAltName=DNS:${vault_domain},DNS:localhost,IP:127.0.0.1"
+  - chown vault:vault "${vault_tls_key_path}" "${vault_tls_cert_path}"
+  - chmod 0640 "${vault_tls_key_path}"
+  - chmod 0644 "${vault_tls_cert_path}"
+  # HashiCorp Vault binary (amd64)
+  - curl -fsSL -o /tmp/vault.zip "https://releases.hashicorp.com/vault/${vault_version}/vault_${vault_version}_linux_amd64.zip"
+  - unzip -o /tmp/vault.zip -d /tmp
+  - install -o root -g root -m 0755 /tmp/vault /usr/local/bin/vault
+  - rm -f /tmp/vault.zip /tmp/vault
+  - chown -R vault:vault "${vault_raft_path}"
+  # Enable and start on boot; systemd restarts on failure (see unit file)
+  - systemctl daemon-reload
+  - systemctl enable vault.service
+  - systemctl restart vault.service
+
+final_message: "Cloud-init finished. Vault may take a few seconds to listen on :8200 (TLS)."
